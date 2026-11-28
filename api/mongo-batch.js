@@ -2,7 +2,7 @@
 //
 // Two kinds of callers, same as the Thailand dashboard:
 //  1. The dashboard page (Google sign-in token):  loadAll, getMappings, getAnalytics
-//  2. The Apps Script sync (Google token of an account in SYNC_EMAILS / ADMIN_EMAILS):
+//  2. The Apps Script sync (Google token of an Admin in the users collection, or SYNC_EMAILS / ADMIN_EMAILS):
 //       upsertShipments, upsertGeneralJobs, upsertTargets, upsertMappings, upsertTradelaneMappings
 //       finishSync  – after all batches of one collection: removes rows that are no longer in the sheet
 //  3. GET ?action=lastUpdated – when data last arrived (no sign-in)
@@ -92,12 +92,19 @@ function adminEmails() { return emailList(process.env.ADMIN_EMAILS); }
 // Google accounts allowed to run the Apps Script sync (SYNC_EMAILS, or ADMIN_EMAILS if not set)
 function syncEmails() { return process.env.SYNC_EMAILS ? emailList(process.env.SYNC_EMAILS) : adminEmails(); }
 
-/** For the Apps Script sync: true if the request carries a Google token of an allowed account. */
+/**
+ * For the Apps Script sync: true if the request carries a Google token of an allowed account —
+ * an active Admin in the users collection, or an email listed in SYNC_EMAILS / ADMIN_EMAILS.
+ */
 async function isSyncCaller(req) {
   const token = bearer(req);
   if (!token) return false;
   const info = await tokenInfo(token).catch(() => null);
-  return !!(info && syncEmails().includes(info.email));
+  if (!info) return false;
+  if (syncEmails().includes(info.email)) return true;
+  const db = await getDb();
+  const u = await db.collection('users').findOne({ email: info.email });
+  return !!(u && u.active !== false && roleOf(u) === 'admin');
 }
 
 /**
@@ -211,7 +218,7 @@ module.exports = async function handler(req, res) {
   try {
     if (UPSERTS[action] || action === 'finishSync') {
       if (!(await isSyncCaller(req))) {
-        return send(res, 401, { error: 'Sync must run as an account listed in SYNC_EMAILS or ADMIN_EMAILS' });
+        return send(res, 401, { error: 'Sync must run as an Admin of this dashboard (users collection) or an account in SYNC_EMAILS' });
       }
       return await handleSync(req, res, body);
     }
