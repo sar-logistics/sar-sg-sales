@@ -1,0 +1,10 @@
+{
+  "name": "sar-singapore-sales-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SAR Singapore sales performance dashboard (static page + Vercel API on MongoDB)",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "mongodb": "^6.8.0"
+  }
+}
