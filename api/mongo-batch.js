@@ -5,6 +5,7 @@
 //  2. The Apps Script sync (Google token of an Admin in the users collection, or SYNC_EMAILS / ADMIN_EMAILS):
 //       upsertShipments, upsertGeneralJobs, upsertTargets, upsertMappings, upsertTradelaneMappings
 //       finishSync  – after all batches of one collection: removes rows that are no longer in the sheet
+//       checkTarget – first call of every sync: confirms the connected database before any write
 //  3. GET ?action=lastUpdated – when data last arrived (no sign-in)
 // ── Shared helpers (the same block is at the top of mongo.js and mongo-batch.js; keep them in sync)
 const { MongoClient, ObjectId } = require('mongodb');
@@ -163,8 +164,20 @@ function cleanDoc(d) {
 
 async function handleSync(req, res, body) {
   const { action, syncId, docs } = body;
-  if (!/^[0-9a-f-]{36}$/i.test(String(syncId || ''))) return send(res, 400, { error: 'Bad syncId' });
   const db = await getDb();
+
+  // Safety check: the Apps Script says which database it means to fill ("database").
+  // If this deployment is connected to a different one (e.g. MONGO_URI copied from Thailand),
+  // refuse before anything is written.
+  if (!body.database || body.database !== db.databaseName) {
+    return send(res, 409, {
+      error: `Wrong database: this dashboard is connected to "${db.databaseName}", the sync expects "${body.database || '(not sent)'}". Nothing was written. Fix MONGO_URI in Vercel.`,
+      connectedDatabase: db.databaseName,
+    });
+  }
+  if (action === 'checkTarget') return send(res, 200, { ok: true, connectedDatabase: db.databaseName });
+
+  if (!/^[0-9a-f-]{36}$/i.test(String(syncId || ''))) return send(res, 400, { error: 'Bad syncId' });
 
   if (action === 'finishSync') {
     const coll = Object.values(DATA_COLLECTIONS).includes(body.collection) ? body.collection : null;
@@ -216,7 +229,7 @@ module.exports = async function handler(req, res) {
   body.action = action;
 
   try {
-    if (UPSERTS[action] || action === 'finishSync') {
+    if (UPSERTS[action] || action === 'finishSync' || action === 'checkTarget') {
       if (!(await isSyncCaller(req))) {
         return send(res, 401, { error: 'Sync must run as an Admin of this dashboard (users collection) or an account in SYNC_EMAILS' });
       }
