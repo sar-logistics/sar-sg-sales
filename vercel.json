@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/last-updated", "destination": "/api/mongo-batch?action=lastUpdated" }
+  ]
+}
