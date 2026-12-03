@@ -1,6 +1,7 @@
 // User / access endpoints used by the dashboard page (POST /api/mongo?action=...).
 // ── Shared helpers (the same block is at the top of mongo.js and mongo-batch.js; keep them in sync)
 const { MongoClient, ObjectId } = require('mongodb');
+const { verifySession } = require('./_session');
 
 let clientPromise = null;
 
@@ -72,6 +73,7 @@ function bearer(req) {
 }
 
 async function verifyGoogleToken(token) {
+  if (token.startsWith('sso.')) return verifySession(token); // Hub sign-in pass (api/_session.js)
   const info = await tokenInfo(token);
   // Singapore's sign-in client (Google Cloud project sar-sg-sales); GOOGLE_CLIENT_ID overrides it
   const clientId = process.env.GOOGLE_CLIENT_ID || '825059280419-m3oq5kuo5k4e65032232vp2adptvn20u.apps.googleusercontent.com';

@@ -1159,6 +1159,12 @@ function initGIS() {
 }
 
 async function fetchGoogleProfile(token) {
+  // Signed in through the SAR Systems Hub: the profile came with the pass (api/sso-verify.js)
+  if (token && token.indexOf('sso.') === 0) {
+    const p = JSON.parse(sessionStorage.getItem('sarSsoProfile') || 'null');
+    if (!p) throw new Error('Hub sign-in missing');
+    return p;
+  }
   const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
     headers: { 'Authorization': 'Bearer ' + token }
   });
@@ -1374,7 +1380,8 @@ function doSignOut(){
   currentUser=null;currentRole=null;allowedReps=[];oauthToken=null;clearToken();
   currentUserUID=null;teamRepNames=null;teamOpsNames=null;selfSalesRep=null;selfOpsRep=null;
   DATA={};GDATA={};WKDATA={};WKINFO={};TL_RAW=[];TL_DATA={};tlInited=false;PEND_RAW=[];opsInited=false;finInited=false;SHIP_RAW=[];GEN_RAW=[];shipExp={};teuExp={};SALES_MAP={};OPS_MAP={};SHIP_RAW=[];
-  if (token && typeof google !== 'undefined') {
+  try { sessionStorage.removeItem('sarSsoProfile'); } catch(e) {}
+  if (token && token.indexOf('sso.') !== 0 && typeof google !== 'undefined') {
     google.accounts.oauth2.revoke(token, () => { location.reload(); });
   } else {
     location.reload();
