@@ -82,7 +82,7 @@ function bearer(req) {
 async function verifyGoogleToken(token) {
   const info = await tokenInfo(token);
   // Singapore's sign-in client (Google Cloud project sar-sg-sales); GOOGLE_CLIENT_ID overrides it
-  const clientId = process.env.GOOGLE_CLIENT_ID || '825059280419-m3oq5kuo5k4e65032232vp2adptvn20u.apps.googleusercontent.com';
+  const clientId = process.env.GOOGLE_CLIENT_ID || '829986728756-k7tk3qmb8ukhp761g5mdbs155omhm04q.apps.googleusercontent.com';
   return info && clientId && info.aud === clientId ? info : null;
 }
 
