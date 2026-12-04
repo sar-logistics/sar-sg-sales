@@ -1516,6 +1516,9 @@ function buildAllReps(){
 // Targets loaded LIVE from Sales Target sheet -- not hardcoded
 let REP_TARGETS = {};         // populated by fetchTargets()
 let REP_WEEKLY_TARGETS = {};  // populated by fetchTargets()
+// Company-wide GP target from the "Total" row of the Sales Target tab (USD), or null if absent.
+// It is the Grand Total target whenever the view isn't narrowed to particular reps.
+let COMPANY_TARGET = null;    // {monthly, weekly, yearly}
 
 // MONTHS and MS are built dynamically from sheet data (see buildDynamicMonths())
 let MONTHS = [];
@@ -2404,11 +2407,16 @@ function processGeneralJobs(jobs){
 
 // Process sales targets from MongoDB
 function processTargets(targets){
-  REP_TARGETS={};REP_WEEKLY_TARGETS={};
+  REP_TARGETS={};REP_WEEKLY_TARGETS={};COMPANY_TARGET=null;
   targets.forEach(function(row){
+    // The sheet's "Total" row is the company-wide target, not a sales rep
+    if(row.isTotal || String(row.salesRep||'').trim().toLowerCase()==='total'){
+      const m=pusd(row.monthlyTargetUSD), w=pusd(row.weeklyTargetUSD), y=pusd(row.yearlyTargetUSD);
+      if(m||w||y) COMPANY_TARGET={monthly:m||y/12, weekly:w, yearly:y||m*12};
+      return;
+    }
     const rep = row.salesRep ? (REP_MAP[row.salesRep] || row.salesRep) : null;
     if(!rep) return;
-    // Skip the "Total" summary row — it's a sheet-level aggregate, not a sales rep
     if(rep.trim().toLowerCase() === 'total') return;
     REP_TARGETS[rep]        = pusd(row.monthlyTargetUSD);
     REP_WEEKLY_TARGETS[rep] = pusd(row.weeklyTargetUSD);
@@ -2417,7 +2425,18 @@ function processTargets(targets){
     if(REP_TARGETS[r]===undefined)       REP_TARGETS[r]=0;
     if(REP_WEEKLY_TARGETS[r]===undefined) REP_WEEKLY_TARGETS[r]=0;
   });
-  console.log('Targets loaded:', REP_TARGETS);
+  console.log('Targets loaded:', REP_TARGETS, 'Company target:', COMPANY_TARGET);
+}
+
+// True when the view isn't narrowed to particular reps (no rep picked, full-access user)
+function isAllRepsView(){ return getEffectiveRepFilter(getSelectedReps())==='all'; }
+
+// Grand Total target (USD per month, or per week when weekly) for the reps on screen:
+// the company-wide "Total" row when showing everyone, otherwise the sum of those reps' targets.
+function grandTarget(visReps, weekly){
+  if(COMPANY_TARGET && isAllRepsView()) return weekly ? COMPANY_TARGET.weekly : COMPANY_TARGET.monthly;
+  const src = weekly ? REP_WEEKLY_TARGETS : REP_TARGETS;
+  return (visReps||[]).reduce((a,r)=>a+(src[r]||0),0);
 }
 
 // Build team scope from MongoDB (already done via buildTeamHierarchy at login)
@@ -2730,6 +2749,7 @@ function updateKPIsFromData(data, months, lob, repF){
     }
     tgt+=(REP_TARGETS[rep]||0);
   });
+  if(effRep==='all' && COMPANY_TARGET) tgt=COMPANY_TARGET.monthly;
   var tgtTotal=isCustom?tgt:(tgt*(Array.isArray(months)?months.length:1));
   var tgtTotalSGD=tgtTotal*CONV_RATE; // targets stored in USD, GP in SGD
   var achievement=tgtTotalSGD>0?(gp/tgtTotalSGD*100):0;
@@ -2763,7 +2783,9 @@ function updateKPIsCustom(data, range){
   var effRep = getEffectiveRepFilter(repF);
   var visReps = effRep==='all' ? Object.keys(REP_TARGETS) : (Array.isArray(effRep)?effRep:[effRep]);
   // REP_TARGETS stores monthly target — yearly = monthly × 12
-  var yearlyTgt = visReps.reduce(function(a,r){ return a + (REP_TARGETS[r]||0)*12; }, 0);
+  var yearlyTgt = (effRep==='all' && COMPANY_TARGET)
+    ? COMPANY_TARGET.yearly
+    : visReps.reduce(function(a,r){ return a + (REP_TARGETS[r]||0)*12; }, 0);
   var tgt = yearlyTgt / 365 * days; // pro-rated target in USD
   var tgtSGD = tgt * CONV_RATE;
   var achievement = tgtSGD > 0 ? (gp / tgtSGD * 100) : 0;
@@ -2790,7 +2812,7 @@ function updateKPIs(data,months){
   const _effR=getEffectiveRepFilter(_repF);
   const _allTgtReps=Object.keys(REP_TARGETS);
   const visibleReps=_effR==='all'?_allTgtReps:(Array.isArray(_effR)?_allTgtReps.filter(r=>_effR.includes(r)):_allTgtReps);
-  const mTgt=visibleReps.reduce((a,r)=>a+(REP_TARGETS[r]||0),0);
+  const mTgt=grandTarget(visibleReps,false);
   const totalTgt=mTgt*months.length;
   const totalTgtSGD=totalTgt*CONV_RATE;
   const achievement=totalTgtSGD>0?(gp/totalTgtSGD*100):0;
@@ -2812,7 +2834,7 @@ function updateKPIsWeekly(data,weeks){
   const _effRW=getEffectiveRepFilter(_repFW);
   const _allWkReps=Object.keys(REP_WEEKLY_TARGETS);
   const visibleRepsW=_effRW==='all'?_allWkReps:(Array.isArray(_effRW)?_allWkReps.filter(r=>_effRW.includes(r)):_allWkReps);
-  const wTgt=visibleRepsW.reduce((a,r)=>a+(REP_WEEKLY_TARGETS[r]||0),0);
+  const wTgt=grandTarget(visibleRepsW,true);
   const totalWkTgt=wTgt*weeks.length;
   const totalWkTgtSGD=totalWkTgt*CONV_RATE;
   const achievement=totalWkTgtSGD>0?(gp/totalWkTgtSGD*100):0;
@@ -2869,7 +2891,7 @@ function renderTable(data,months,from,to){
   const _effRT=getEffectiveRepFilter(_repFT);
   const visReps=_effRT==='all'?reps:(Array.isArray(_effRT)?reps.filter(r=>_effRT.includes(r)):reps);
   const gTgt=(()=>{
-    var base=visReps.reduce((a,r)=>a+(REP_TARGETS[r]||0),0);
+    var base=grandTarget(visReps,false);
     if(period==='custom'){var _cr2=getCustomDateRange(); var _days=_cr2?Math.max(1,Math.round(_cr2.to-_cr2.from+1)):1; return base*12/365*_days;}
     return base*months.length;
   })();
@@ -2907,7 +2929,7 @@ function renderTableWeekly(data,weeks){
   const _visRepsW = getSelectedReps();
   const _effRepsW = getEffectiveRepFilter(_visRepsW);
   const _wkVisReps = _effRepsW==='all' ? reps : reps.filter(r=>_effRepsW.includes(r));
-  const wTgt=_wkVisReps.reduce((a,r)=>a+(REP_WEEKLY_TARGETS[r]||0),0)*weeks.length;
+  const wTgt=grandTarget(_wkVisReps,true)*weeks.length;
   // Build week header labels: "W1 · 3 Jan - 9 Jan"
   function wkHdr(wk){
     const info=WKINFO[wk];
@@ -2978,8 +3000,8 @@ function buildRows(mData,keys,repName,totalTgt,isGrand,isWeekly,visibleReps,show
       const c=mData[k]||{teuFCL:0,teuTank:0,tons:0,rev:0,gp:0};
       const _vr = isGrand ? (visibleReps||reps||Object.keys(REP_TARGETS)) : null;
       const perTgt=isWeekly
-        ?(isGrand?_vr.reduce((a,r)=>a+(REP_WEEKLY_TARGETS[r]||0),0):(REP_WEEKLY_TARGETS[repName]||0))
-        :(isGrand?_vr.reduce((a,r)=>a+(REP_TARGETS[r]||0),0)       :(REP_TARGETS[repName]||0));
+        ?(isGrand?grandTarget(_vr,true) :(REP_WEEKLY_TARGETS[repName]||0))
+        :(isGrand?grandTarget(_vr,false):(REP_TARGETS[repName]||0));
       const mHasTgt=isGrand?true:hasTgt;
       const perTgtSGD=perTgt*CONV_RATE;
       const mVar=mHasTgt&&perTgtSGD>0?(((c.gp||0)/perTgtSGD*100)-100):null;
@@ -6610,7 +6632,7 @@ function renderQuarterly(){
   // Get target per rep (3 months per quarter)
   const visReps  = getEffectiveRepFilter(repF);
   const tgtReps  = visReps==='all' ? Object.keys(REP_TARGETS) : (Array.isArray(visReps) ? Object.keys(REP_TARGETS).filter(r=>visReps.includes(r)) : []);
-  const grandTgtUSD = tgtReps.reduce((a,r)=>a+(REP_TARGETS[r]||0),0) * 3;
+  const grandTgtUSD = grandTarget(tgtReps,false) * 3;
   const grandTgtSGD = grandTgtUSD * CONV_RATE;
 
   // Year column headers: "Jan–Mar 2025"
@@ -6833,7 +6855,7 @@ function renderYearly(){
   const visReps    = getEffectiveRepFilter(repF);
   const tgtReps    = visReps==='all' ? Object.keys(REP_TARGETS) : (Array.isArray(visReps) ? Object.keys(REP_TARGETS).filter(r=>visReps.includes(r)) : []);
 
-  function grandTgtSGD(key){ return tgtReps.reduce((a,r)=>a+(REP_TARGETS[r]||0),0) * yearBuckets[key].length * CONV_RATE; }
+  function grandTgtSGD(key){ return grandTarget(tgtReps,false) * yearBuckets[key].length * CONV_RATE; }
   function repTgtSGD(rep, key){ return (REP_TARGETS[rep]||0) * yearBuckets[key].length * CONV_RATE; }
 
   // Build table
