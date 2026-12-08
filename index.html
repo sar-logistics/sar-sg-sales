@@ -394,6 +394,16 @@ td.m-var.neg{color:var(--red)!important;font-weight:700}
 .status-WRK{background:#dbeafe;color:#2563eb}
 .status-CMP{background:#fef2f2;color:#dc2626}
 </style>
+<script>
+// SAR CRM address: the live CRM on live addresses (the Hub, the dashboard's own domain); the test CRM
+// (connecttrn) on Vercel staging/preview addresses ("-git-<branch>-", or a deployment's 9-character id) and localhost.
+function crmBase(){
+  var h = location.hostname;
+  var test = /^(localhost|127\.0\.0\.1)$/.test(h) || /-git-(?!main-)/.test(h) ||
+    /-(?=[a-z0-9]{0,8}\d)(?=[a-z0-9]{0,8}[a-z])[a-z0-9]{9}(-[a-z0-9-]+)?\.vercel\.app$/.test(h);
+  return test ? 'https://connecttrn.sarlogisolutions.com' : 'https://connect.sarlogisolutions.com';
+}
+</script>
 </head>
 <body>
 
@@ -482,7 +492,7 @@ td.m-var.neg{color:var(--red)!important;font-weight:700}
       <div class="nav-divider"></div>
 
       <!-- SAR CRM: external link, opens in a new tab. href is refreshed by updateCrmLink() on sign-in/sign-out. -->
-      <a class="nav crm-go" id="nav-crm" href="https://connecttrn.sarlogisolutions.com/login?sso=1" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)" title="SAR CRM" style="text-decoration:none">
+      <a class="nav crm-go" id="nav-crm" href="https://connect.sarlogisolutions.com/login?sso=1" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)" title="SAR CRM" style="text-decoration:none">
         <span class="nav-icon"><span class="crm-code" aria-hidden="true">CRM</span></span>
         <span class="nav-label">SAR CRM</span>
         <span class="crm-go-ic"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span>
@@ -1228,7 +1238,7 @@ function updateCrmLink(){
   var a = document.getElementById('nav-crm');
   if(!a) return;
   var em = (currentUser && currentUser.email ? String(currentUser.email) : '').toLowerCase().trim();
-  a.href = 'https://connecttrn.sarlogisolutions.com/login?sso=1' + (em ? '&email=' + encodeURIComponent(em) : '');
+  a.href = crmBase() + '/login?sso=1' + (em ? '&email=' + encodeURIComponent(em) : '');
 }
 
 async function loadUserProfile(profile){
