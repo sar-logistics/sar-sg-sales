@@ -113,6 +113,11 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .nav.locked{opacity:.4;cursor:not-allowed;pointer-events:none}
 .nav-icon{width:18px;height:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.9}
 .nav-divider{height:1px;background:var(--sb-line);margin:8px 10px}
+.crm-go-ic{margin-left:auto;display:flex;opacity:0;transform:translateX(-4px);transition:opacity .18s,transform .18s}
+.crm-go:hover .crm-go-ic,.crm-go:focus-visible .crm-go-ic{opacity:.6;transform:none}
+.crm-code{display:none;font-size:10.5px;font-weight:700;letter-spacing:.06em;line-height:1}
+.sidebar.collapsed .crm-code{display:block}
+.sidebar.collapsed .crm-go-ic{display:none}
 .sb-foot{border-top:1px solid var(--sb-line);padding:14px;display:flex;align-items:center;gap:10px;flex-shrink:0}
 .sb-avatar{width:36px;height:36px;border-radius:50%;background:#7c5cc4;border:2px solid rgba(255,255,255,.35);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .sb-foot-info{flex:1;min-width:0}
@@ -473,6 +478,15 @@ td.m-var.neg{color:var(--red)!important;font-weight:700}
         <span class="nav-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9.5a2.5 2.5 0 0 0-2.5-1.5h-1a2 2 0 0 0 0 4h1a2 2 0 0 1 0 4h-1A2.5 2.5 0 0 1 9 14.5M12 6.5v1.5M12 16v1.5"/></svg></span>
         <span class="nav-label">Finance Pendency</span>
       </div>
+
+      <div class="nav-divider"></div>
+
+      <!-- SAR CRM: external link, opens in a new tab. href is refreshed by updateCrmLink() on sign-in/sign-out. -->
+      <a class="nav crm-go" id="nav-crm" href="https://connecttrn.sarlogisolutions.com/login?sso=1" target="_blank" rel="noopener noreferrer" aria-label="SAR CRM (opens in a new tab)" title="SAR CRM" style="text-decoration:none">
+        <span class="nav-icon"><span class="crm-code" aria-hidden="true">CRM</span></span>
+        <span class="nav-label">SAR CRM</span>
+        <span class="crm-go-ic"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span>
+      </a>
 
       <!-- Admin-only section -->
       <div id="admin-section-sep" style="display:none">
@@ -1209,6 +1223,14 @@ function signInWithGoogle(){
   _tokenClient.requestAccessToken({ prompt: 'select_account' });
 }
 
+// SAR CRM sidebar link: only sso + the signed-in user's email go in the URL.
+function updateCrmLink(){
+  var a = document.getElementById('nav-crm');
+  if(!a) return;
+  var em = (currentUser && currentUser.email ? String(currentUser.email) : '').toLowerCase().trim();
+  a.href = 'https://connecttrn.sarlogisolutions.com/login?sso=1' + (em ? '&email=' + encodeURIComponent(em) : '');
+}
+
 async function loadUserProfile(profile){
   try {
     console.log('[loadUserProfile] Looking up email:', profile.email, '| profile:', JSON.stringify(profile));
@@ -1246,6 +1268,7 @@ async function loadUserProfile(profile){
     const firstName = String(profile.name || profile.email || '').trim().split(/\s+/)[0] || '';
     document.getElementById('sbAvatar').textContent = (firstName[0] || initials[0] || '?').toUpperCase();
     document.getElementById('sbName').textContent   = firstName || profile.email;
+    updateCrmLink();
     var ul = document.getElementById('sbUserLine');
     if(ul) ul.textContent = [firstName, currentRole].filter(Boolean).join(' · ');
     document.getElementById('sbRole').textContent   = currentRole.split(' ').map(w => w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
@@ -1378,6 +1401,7 @@ function showAccessDenied(email){
 function doSignOut(){
   const token = oauthToken;
   currentUser=null;currentRole=null;allowedReps=[];oauthToken=null;clearToken();
+  updateCrmLink();
   currentUserUID=null;teamRepNames=null;teamOpsNames=null;selfSalesRep=null;selfOpsRep=null;
   DATA={};GDATA={};WKDATA={};WKINFO={};TL_RAW=[];TL_DATA={};tlInited=false;PEND_RAW=[];opsInited=false;finInited=false;SHIP_RAW=[];GEN_RAW=[];shipExp={};teuExp={};SALES_MAP={};OPS_MAP={};SHIP_RAW=[];
   try { sessionStorage.removeItem('sarSsoProfile'); } catch(e) {}
